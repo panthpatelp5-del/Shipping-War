@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SHIPPING WAR</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@500;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/peerjs@1.5.1/dist/peerjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+    <style>
+        :root {
+            --primary: #00f0ff;
+            --primary-glow: rgba(0, 240, 255, 0.5);
+            --primary-bright: #80f8ff;
+            --secondary: #ff0055;
+            --secondary-glow: rgba(255, 0, 85, 0.5);
+            --secondary-bright: #ff4488;
+            --ship-hull: #1a2936;
+            --ship-glow: #00ffaa;
+            --ship-glow-bright: #66ffcc;
+            --bg-dark: #020208;
+            --panel-bg: rgba(6, 6, 20, 0.88);
+            --grid-line: rgba(0, 240, 255, 0.18);
+            --gold: #ffd700;
+            --gold-glow: rgba(255, 215, 0, 0.5);
+            --warning: #ff6600;
+            --danger: #ff0044;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            font-family: 'Rajdhani', sans-serif;
+            font-weight: 700;
+        }
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background-color: var(--bg-dark); color: #fff; overflow: hidden;
+            cursor: crosshair;
+        }
+
+        #bg-canvas { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; pointer-events: none; }
+        #fx-canvas { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 15; pointer-events: none; }
+
+        .crt-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: repeating-linear-gradient(0deg, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 2px, rgba(0,0,0,0.08) 2px, rgba(0,0,0,0.08) 4px),
+                        radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,0.55) 100%),
+                        linear-gradient(90deg, rgba(255,0,0,0.03), rgba(0,255,0,0.015) 30%, rgba(0,0,255,0.04) 70%, rgba(255,0,255,0.02));
+            z-index: 999; pointer-events: none; animation: crtFlicker 8s infinite;
+        }
+        @keyframes crtFlicker { 0%,99.5%,100%{opacity:1;} 99.6%,99.8%{opacity:0.6;} 99.7%{opacity:0.3;} }
+
+        .screen {
+            display: none; width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; z-index: 10;
+            flex-direction: column; align-items: center; justify-content: center;
+            opacity: 0; transform: scale(1.03);
+            transition: opacity 0.4s cubic-bezier(0.19,1,0.22,1), transform 0.4s cubic-bezier(0.19,1,0.22,1);
+        }
+        .screen.active { display: flex; opacity: 1; transform: scale(1); }
+
+        .shake { animation: screenShake 0.45s cubic-bezier(.36,.07,.19,.97) both; }
+        @keyframes screenShake {
+            5%,85%{transform:translate3d(-5px,5px,0);} 15%,75%{transform:translate3d(7px,-7px,0);}
+            25%,55%{transform:translate3d(-9px,9px,0);} 35%,65%{transform:translate3d(9px,-9px,0);}
+            45%{transform:translate3d(-3px,-3px,0);} 95%{transform:translate3d(0,0,0);}
+        }
+        .screen-flash {
+            position: fixed; top:0; left:0; width:100vw; height:100vh;
+            background: rgba(255,200,100,0.25); z-index:998; pointer-events:none;
+            animation: flashBurst 0.35s ease-out forwards;
+        }
+        @keyframes flashBurst { 0%{opacity:1;} 100%{opacity:0;} }
+
+        .cyber-panel {
+            background: var(--panel-bg); backdrop-filter: blur(25px); border: 2px solid var(--primary);
+            box-shadow: 0 0 30px var(--primary-glow), 0 0 60px rgba(0,240,255,0.15), inset 0 0 20px rgba(0,240,255,0.08);
+            border-radius: 6px; padding: 40px; width: 90vw; max-width: 460px; text-align: center;
+            clip-path: polygon(0 0, 94% 0, 100% 6%, 100% 100%, 6% 100%, 0 94%); position: relative; overflow: visible;
+        }
+        .cyber-panel::before {
+            content: ''; position: absolute; top: -1px; left: -1px; right: -1px; bottom: -1px; border-radius: 7px;
+            background: transparent; border: 1px solid rgba(0,240,255,0.3);
+            clip-path: polygon(0 0, 94% 0, 100% 6%, 100% 100%, 6% 100%, 0 94%); pointer-events: none;
+            animation: panelBorderGlow 3s ease-in-out infinite;
+        }
+        @keyframes panelBorderGlow { 0%,100%{border-color:rgba(0,240,255,0.3);} 50%{border-color:rgba(0,240,255,0.7);} }
+
+        h1 {
+            font-family: 'Orbitron', sans-serif; font-size: 4.2rem; font-weight: 900; margin: 0 0 40px 0;
+            text-transform: uppercase; letter-spacing: 8px;
+            text-shadow: 4px 4px 0 var(--secondary), -4px -4px 0 var(--primary), 0 0 40px var(--primary-glow), 0 0 80px var(--secondary-glow);
+            text-align: center; animation: titleFloat 4s ease-in-out infinite;
+        }
+        @keyframes titleFloat {
+            0%,100%{transform:translateY(0); text-shadow:4px 4px 0 var(--secondary),-4px -4px 0 var(--primary),0 0 40px var(--primary-glow),0 0 80px var(--secondary-glow);}
+            50%{transform:translateY(-8px); text-shadow:4px 4px 0 var(--secondary),-4px -4px 0 var(--primary),0 0 60px var(--primary-glow),0 0 100px var(--secondary-glow);}
+        }
+
+        .btn {
+            background: rgba(0,0,0,0.5); color: #fff; border: 1.5px solid var(--primary); padding: 16px 30px;
+            font-size: 1.1rem; letter-spacing: 3px; text-transform: uppercase; margin: 12px 0; width: 100%;
+            cursor: pointer; position: relative; transition: all 0.25s ease;
+            clip-path: polygon(0 0, 91% 0, 100% 32%, 100% 100%, 9% 100%, 0 68%); overflow: hidden; font-weight: 700;
+        }
+        .btn::after {
+            content: ''; position: absolute; top: 50%; left: 50%; width: 0; height: 0;
+            background: rgba(255,255,255,0.15); border-radius: 50%; transform: translate(-50%,-50%);
+            transition: width 0.6s, height 0.6s;
+        }
+        .btn:hover::after { width: 300px; height: 300px; }
+        .btn:hover { background: var(--primary); color: var(--bg-dark); box-shadow: 0 0 30px var(--primary), 0 0 60px var(--primary-glow); transform: translateY(-2px); font-weight: 900; letter-spacing: 5px; }
+        .btn:active { transform: scale(0.96); transition: transform 0.08s ease; }
+        .btn-secondary { border-color: var(--secondary); }
+        .btn-secondary:hover { background: var(--secondary); box-shadow: 0 0 30px var(--secondary), 0 0 60px var(--secondary-glow); }
+
+        #btn-ready {
+            border-color: #ffcc00; color: #ffcc00; text-shadow: 0 0 8px #ffcc00; display: none;
+            animation: pulseReady 1.2s infinite; font-size: 1.3rem; letter-spacing: 5px;
+        }
+        #btn-ready:hover { background: #ffcc00; color: #000; box-shadow: 0 0 35px #ffcc00, 0 0 70px rgba(255,204,0,0.6); text-shadow: none; animation: none; }
+        @keyframes pulseReady { 0%{box-shadow:0 0 8px rgba(255,204,0,0.3); transform:scale(1);} 50%{box-shadow:0 0 30px rgba(255,204,0,0.7); transform:scale(1.03);} 100%{box-shadow:0 0 8px rgba(255,204,0,0.3); transform:scale(1);} }
+
+        .game-layout { display: flex; gap: 60px; z-index: 10; width: 100%; justify-content: center; align-items: center; padding: 20px; }
+        .board-wrapper { display: flex; flex-direction: column; align-items: center; position: relative; }
+        .board-title {
+            font-family: 'Orbitron', sans-serif; font-size: 1.3rem; letter-spacing: 5px; text-transform: uppercase;
+            margin-bottom: 15px; color: var(--primary); text-shadow: 0 0 15px var(--primary-glow); position: relative;
+        }
+        .board-title::after {
+            content: ''; position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%); width: 60%; height: 2px;
+            background: linear-gradient(90deg, transparent, var(--primary), transparent); animation: titleLinePulse 2s ease-in-out infinite;
+        }
+        @keyframes titleLinePulse { 0%,100%{opacity:0.4; width:60%;} 50%{opacity:1; width:90%;} }
+
+        .radar-sweep {
+            position: absolute; top: 50%; left: 50%; width: 120%; height: 120%; transform: translate(-50%,-50%);
+            pointer-events: none; border-radius: 50%;
+            background: conic-gradient(from 0deg, rgba(0,240,255,0.08) 0deg, rgba(0,240,255,0.0) 30deg, rgba(0,240,255,0.0) 330deg, rgba(0,240,255,0.08) 360deg);
+            animation: radarSpin 4s linear infinite; z-index: 5; opacity: 0; transition: opacity 0.5s;
+        }
+        .radar-sweep.active { opacity: 1; }
+        @keyframes radarSpin { from{transform:translate(-50%,-50%) rotate(0deg);} to{transform:translate(-50%,-50%) rotate(360deg);} }
+
+        .grid {
+            display: grid; grid-template-columns: repeat(10, 1fr); grid-template-rows: repeat(10, 1fr);
+            width: 40vw; height: 40vw; max-width: 460px; max-height: 460px;
+            background: rgba(4,4,14,0.92); border: 3px solid var(--primary);
+            box-shadow: 0 0 35px rgba(0,240,255,0.25), 0 0 80px rgba(0,240,255,0.08), inset 0 0 40px rgba(0,0,0,0.6);
+            gap: 2px; padding: 2px; position: relative; z-index: 6; transition: border-color 0.4s, box-shadow 0.4s; overflow: hidden;
+        }
+        .grid.enemy-turn-glow {
+            border-color: var(--secondary); box-shadow: 0 0 35px rgba(255,0,85,0.3), 0 0 80px rgba(255,0,85,0.1), inset 0 0 40px rgba(0,0,0,0.6);
+        }
+
+        .cell {
+            background: rgba(0,240,255,0.025); border: 1px solid var(--grid-line); position: relative;
+            cursor: crosshair; transition: all 0.12s ease; overflow: hidden;
+        }
+        .cell:hover { background: rgba(0,240,255,0.18); border-color: rgba(0,240,255,0.5); box-shadow: inset 0 0 12px rgba(0,240,255,0.2); z-index: 2; }
+        .cell:active { transform: scale(0.9); transition: transform 0.05s ease; }
+        .cell.valid-hover {
+            background: rgba(0,255,170,0.25) !important; border-color: var(--ship-glow) !important;
+            box-shadow: inset 0 0 18px rgba(0,255,170,0.4) !important; animation: validCellPulse 0.8s ease-in-out infinite;
+        }
+        @keyframes validCellPulse { 0%,100%{box-shadow:inset 0 0 18px rgba(0,255,170,0.4);} 50%{box-shadow:inset 0 0 28px rgba(0,255,170,0.7);} }
+
+        /* --- ADVANCED SHIP HULL TEXTURE --- */
+        .ship-texture {
+            background: 
+                repeating-linear-gradient(45deg, rgba(0,0,0,0.25) 0px, rgba(0,0,0,0.25) 3px, transparent 3px, transparent 6px),
+                repeating-linear-gradient(-45deg, rgba(255,255,255,0.02) 0px, rgba(255,255,255,0.02) 1px, transparent 1px, transparent 4px),
+                linear-gradient(135deg, #1f2e3c 0%, #0f1922 100%) !important;
+            border: 2px solid var(--ship-glow) !important;
+            box-shadow: inset 0 0 18px rgba(0,255,170,0.5), 0 0 12px rgba(0,255,170,0.2) !important;
+            position: relative;
+            animation: shipBreathe 3s ease-in-out infinite;
+        }
+        .ship-texture::before {
+            content: ''; position: absolute; top: 8%; left: 8%; width: 84%; height: 84%;
+            border: 1px solid rgba(0,255,170,0.4);
+            background: radial-gradient(circle at 30% 30%, rgba(0,255,170,0.15) 0%, transparent 60%);
+            pointer-events: none;
+        }
+        .ship-texture::after {
+            content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(0deg, rgba(0,255,170,0.05) 0%, transparent 50%);
+            pointer-events: none;
+        }
+        @keyframes shipBreathe { 0%,100%{ box-shadow: inset 0 0 18px rgba(0,255,170,0.5), 0 0 12px rgba(0,255,170,0.2); } 50%{ box-shadow: inset 0 0 25px rgba(0,255,170,0.7), 0 0 20px rgba(0,255,170,0.4); } }
+
+        .cell.ship-placed { animation: shipPlacePop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        @keyframes shipPlacePop { 0%{transform:scale(1.4); filter:brightness(2.5);} 60%{transform:scale(0.9);} 100%{transform:scale(1); filter:brightness(1);} }
+
+        /* --- SUNK (FULLY DESTROYED) SHIP TEXTURE --- */
+        .cell.sunk {
+            background: 
+                repeating-linear-gradient(45deg, rgba(0,0,0,0.7) 0px, rgba(0,0,0,0.7) 4px, transparent 4px, transparent 8px),
+                linear-gradient(135deg, #3a1010 0%, #200808 100%) !important;
+            border: 2px solid #ff0055 !important;
+            box-shadow: inset 0 0 25px rgba(255,0,85,0.8), 0 0 15px rgba(255,0,85,0.3) !important;
+            animation: sinkCell 0.4s ease-out forwards, pulseSunk 1.5s 0.4s infinite;
+            position: relative;
+        }
+        .cell.sunk::before {
+            content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle at 50% 50%, rgba(255,100,0,0.3) 0%, transparent 70%);
+            opacity: 0; animation: emberFade 0.5s 0.3s ease-out forwards; pointer-events: none;
+        }
+        .cell.sunk::after {
+            content: '☠'; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 1.6rem; color: #ff3355; text-shadow: 0 0 12px rgba(255,0,85,0.9);
+            animation: sunkIconPulse 1s infinite; z-index: 3; pointer-events: none;
+        }
+        @keyframes sinkCell {
+            0% { transform: scale(1.2); filter: brightness(2) blur(1px); }
+            100% { transform: scale(1); filter: brightness(1) blur(0); }
+        }
+        @keyframes pulseSunk { 0% { border-color: #880022; box-shadow: inset 0 0 25px rgba(255,0,85,0.7), 0 0 15px rgba(255,0,85,0.2); } 50% { border-color: #ff0055; box-shadow: inset 0 0 35px rgba(255,0,85,1), 0 0 25px rgba(255,0,85,0.5); } 100% { border-color: #880022; box-shadow: inset 0 0 25px rgba(255,0,85,0.7), 0 0 15px rgba(255,0,85,0.2); } }
+        @keyframes sunkIconPulse { 0%,100% { opacity: 0.8; transform: translate(-50%,-50%) scale(1); } 50% { opacity: 1; transform: translate(-50%,-50%) scale(1.2); } }
+        @keyframes emberFade { 0% { opacity: 0; } 100% { opacity: 1; } }
+
+        .cell.hit {
+            background: #030303 !important; border-color: #ff5500;
+            animation: cellExplosion 0.5s forwards; overflow: hidden; z-index: 4;
+        }
+        .cell.hit::before {
+            content: ''; position: absolute; bottom: -25%; left: -25%; width: 150%; height: 150%;
+            background: radial-gradient(circle at 50% 90%, #ff5500 0%, #ff2200 35%, transparent 65%);
+            animation: fireFlicker 0.35s infinite alternate; mix-blend-mode: screen; z-index: 2; pointer-events: none;
+        }
+        .cell.hit::after {
+            content: ''; position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 100%; height: 100%;
+            border-radius: 2px; box-shadow: 0 0 18px 6px rgba(255,100,0,0.6);
+            animation: hitGlowPulse 0.6s ease-out forwards; pointer-events: none; z-index: 3;
+        }
+        @keyframes hitGlowPulse { 0%{opacity:1; transform:translate(-50%,-50%) scale(0.5);} 100%{opacity:0; transform:translate(-50%,-50%) scale(1.2);} }
+        @keyframes cellExplosion { 0%{transform:scale(1.4); filter:brightness(3);} 100%{transform:scale(1); filter:brightness(1);} }
+        @keyframes fireFlicker { 0%{opacity:0.6; transform:translateY(3px) scale(0.9);} 100%{opacity:1; transform:translateY(-3px) scale(1.1);} }
+
+        .cell.miss {
+            background: rgba(255,255,255,0.04) !important; border-color: #333; animation: cellMiss 0.4s forwards;
+        }
+        .cell.miss::after {
+            content: '×'; position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+            color: rgba(255,255,255,0.35); font-size: 1.6rem; pointer-events: none; animation: missMarkFade 0.5s ease-out;
+        }
+        @keyframes cellMiss { 0%{background:rgba(255,255,255,0.6); opacity:1; transform:scale(1.1);} 100%{background:rgba(255,255,255,0.04); transform:scale(1);} }
+        @keyframes missMarkFade { 0%{opacity:0; transform:translate(-50%,-50%) scale(2);} 100%{opacity:1; transform:translate(-50%,-50%) scale(1);} }
+
+        .hud-bar {
+            position: absolute; top: 10px; display: flex; justify-content: space-between; align-items: center;
+            width: 95vw; z-index: 20; padding: 14px 22px; background: rgba(5,5,16,0.96);
+            border-left: 4px solid var(--primary); border-right: 4px solid var(--secondary);
+            box-shadow: 0 5px 30px rgba(0,0,0,0.85), 0 0 20px rgba(0,240,255,0.1); backdrop-filter: blur(10px);
+        }
+        .hud-text { font-family: 'Share Tech Mono', 'Orbitron', monospace; font-size: 1.2rem; letter-spacing: 2px; text-transform: uppercase; }
+        .hud-timer {
+            font-family: 'Orbitron', sans-serif; font-size: 2.4rem; color: #ffcc00;
+            text-shadow: 0 0 15px rgba(255,204,0,0.6); transition: color 0.3s, text-shadow 0.3s; position: relative;
+        }
+        .hud-timer.urgent { color: var(--secondary); text-shadow: 0 0 20px var(--secondary-glow); animation: flashRed 0.7s infinite; }
+        @keyframes flashRed { 0%,100%{opacity:1; transform:scale(1);} 50%{opacity:0.4; transform:scale(1.08);} }
+
+        #alert-modal {
+            position: fixed; top: 12%; left: 50%; transform: translate(-50%,-50%) scale(0.8);
+            background: rgba(255,0,85,0.95); color: #fff; padding: 22px 45px; font-family: 'Orbitron', sans-serif;
+            font-size: 1.4rem; letter-spacing: 6px; z-index: 9999; box-shadow: 0 0 50px var(--secondary-glow), 0 0 100px rgba(255,0,85,0.3);
+            display: none; text-align: center; width: 90vw; max-width: 520px; border: 2px solid #fff;
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        #alert-modal.show { display: block; transform: translate(-50%,-50%) scale(1); animation: alertEntrance 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        @keyframes alertEntrance { 0%{transform:translate(-50%,-50%) scale(0.5); opacity:0;} 70%{transform:translate(-50%,-50%) scale(1.05);} 100%{transform:translate(-50%,-50%) scale(1); opacity:1;} }
+
+        .arsenal { margin-top: 15px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; }
+        .blueprint {
+            display: flex; gap: 2px; padding: 7px 9px; background: rgba(255,255,255,0.02);
+            border: 1.5px solid rgba(255,255,255,0.12); cursor: pointer; transition: all 0.2s ease; position: relative;
+            clip-path: polygon(0 0, 85% 0, 100% 25%, 100% 100%, 15% 100%, 0 75%);
+        }
+        .blueprint:hover { border-color: rgba(0,255,170,0.5); box-shadow: 0 0 15px rgba(0,255,170,0.2); transform: translateY(-3px); }
+        .blueprint.selected {
+            border-color: var(--ship-glow); box-shadow: 0 0 22px rgba(0,255,170,0.4), inset 0 0 10px rgba(0,255,170,0.08);
+            background: rgba(0,255,170,0.06); animation: bpSelectedPulse 1.5s ease-in-out infinite;
+        }
+        @keyframes bpSelectedPulse { 0%,100%{box-shadow:0 0 22px rgba(0,255,170,0.4);} 50%{box-shadow:0 0 35px rgba(0,255,170,0.7);} }
+        .b-block { width: 15px; height: 15px; background: #25394a; border: 1px solid var(--ship-glow); transition: all 0.2s; }
+        .blueprint.selected .b-block { background: #2d4a5e; border-color: var(--ship-glow-bright); box-shadow: 0 0 6px rgba(0,255,170,0.5); }
+
+        input[type="text"] {
+            background: rgba(0,0,0,0.65); border: 1.5px solid var(--primary); color: #fff; padding: 12px;
+            font-size: 1.1rem; text-align: center; letter-spacing: 2px; width: 100%; margin: 15px 0;
+            font-family: 'Share Tech Mono', monospace; transition: all 0.3s;
+        }
+        input[type="text"]:focus { outline: none; border-color: #fff; box-shadow: 0 0 20px var(--primary-glow); background: rgba(0,0,0,0.8); }
+
+        #screen-victory { z-index: 10000; background: rgba(0,0,0,0.9); backdrop-filter: blur(10px); }
+        .victory-card {
+            background: linear-gradient(135deg, #111, #2a2a2a); border: 3px solid gold;
+            padding: 50px 40px; box-shadow: 0 0 70px rgba(255,215,0,0.45), inset 0 0 35px rgba(255,215,0,0.08);
+            text-align: center; width: 90vw; max-width: 520px; position: relative; overflow: hidden;
+        }
+        .victory-card::after {
+            content: ''; position: absolute; top: -60%; left: -60%; width: 220%; height: 220%;
+            background: linear-gradient(transparent, rgba(255,215,0,0.06), transparent);
+            transform: rotate(45deg); animation: shine 3s infinite linear; pointer-events: none;
+        }
+        @keyframes shine { 0%{top:-100%;} 100%{top:100%;} }
+        .stat-line {
+            font-size: 1.5rem; text-align: left; margin: 15px 0; border-bottom: 1px solid rgba(255,255,255,0.1);
+            padding-bottom: 6px; font-family: 'Share Tech Mono', monospace; letter-spacing: 2px;
+        }
+
+        @media (max-width: 800px) {
+            .game-layout { flex-direction: column; gap: 18px; height: 80vh; overflow-y: auto; padding-top: 85px; justify-content: flex-start; }
+            .grid { width: 85vw; height: 85vw; max-width: 380px; max-height: 380px; }
+            h1 { font-size: 2.6rem; letter-spacing: 4px; }
+            .hud-bar { top: 0; border: none; border-bottom: 2px solid var(--primary); padding: 10px 14px; }
+            .hud-text { font-size: 0.9rem; letter-spacing: 1px; }
+            .hud-timer { font-size: 1.8rem; }
+            .board-title { font-size: 1rem; letter-spacing: 3px; }
+            .cyber-panel { padding: 25px 20px; }
+            .victory-card { padding: 30px 20px; }
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="bg-canvas"></canvas>
+    <canvas id="fx-canvas"></canvas>
+    <div class="crt-overlay"></div>
+    <div id="alert-modal">SYSTEM ERROR</div>
+
+    <div id="screen-menu" class="screen active">
+        <h1>SHIPPING WAR</h1>
+        <div class="cyber-panel">
+            <button class="btn" onclick="runGame('bot')">⚡ COMBAT SIMULATION [BOT]</button>
+            <button class="btn" onclick="swapScreen('screen-lobby')">🌐 ONLINE MULTIPLAYER</button>
+        </div>
+    </div>
+
+    <div id="screen-lobby" class="screen">
+        <div class="cyber-panel">
+            <div class="board-title">NETWORK COMM-LINK</div>
+            <p style="color: #888; letter-spacing:2px;">YOUR QUANTUM SIGNATURE:</p>
+            <div id="peer-id-display" style="color: #ffcc00; font-family: 'Share Tech Mono', monospace; font-size: 1rem; background: rgba(0,0,0,0.5); padding: 10px; border: 1px dashed var(--primary); word-break: break-all;">GENERATING...</div>
+            <button class="btn" onclick="copySignature()" style="padding: 8px; font-size:0.9rem; margin-top:10px;">📋 COPY SIGNATURE</button>
+            <hr style="border: 0; border-top: 1px dashed rgba(0,240,255,0.2); margin: 25px 0;">
+            <p style="color: #888; margin:0;">TARGET ENEMY SIGNATURE:</p>
+            <input type="text" id="target-id-input" placeholder="PASTE SIGNATURE CODE">
+            <button class="btn btn-secondary" onclick="connectToPeer()">🔗 ESTABLISH LINK</button>
+            <button class="btn" onclick="swapScreen('screen-menu')" style="border-color: #444; color: #888;">ABORT</button>
+        </div>
+    </div>
+
+    <div id="screen-victory" class="screen">
+        <div class="victory-card" id="report-card-capture">
+            <h1 style="color: gold; font-size: 3.5rem; text-shadow: 0 0 25px gold; margin-bottom: 5px; font-family:'Orbitron',sans-serif;" id="vic-title">VICTORY</h1>
+            <h2 style="color: #fff; margin-bottom: 30px; letter-spacing: 6px; font-family:'Orbitron',sans-serif;">⚙ REPORT CARD</h2>
+            <div style="padding-left: 8%;">
+                <div class="stat-line">🎯 HITS: <span id="stat-hits" style="color: var(--primary); float: right; padding-right: 20px;">0</span></div>
+                <div class="stat-line">❌ MISSES: <span id="stat-misses" style="color: var(--secondary); float: right; padding-right: 20px;">0</span></div>
+                <div class="stat-line">📊 ACCURACY: <span id="stat-acc" style="color: #00ffaa; float: right; padding-right: 20px;">0%</span></div>
+            </div>
+        </div>
+        <div id="victory-controls" style="margin-top: 30px; display: none; gap: 15px; flex-direction: column; width: 90vw; max-width: 420px;">
+            <button class="btn" style="border-color: gold; color: gold; font-weight: 900;" id="share-btn" onclick="downloadReportCard()">📸 SHARE REPORT PHOTO</button>
+            <button class="btn btn-secondary" onclick="window.location.reload()">🔄 RETURN TO MENU</button>
+        </div>
+    </div>
+
+    <div id="screen-game" class="screen">
+        <div class="hud-bar">
+            <div id="hud-status" class="hud-text" style="color: var(--primary);">DEPLOY FLEET</div>
+            <div id="hud-timer" class="hud-timer">30</div>
+            <div id="hud-mode" class="hud-text" style="font-size: 0.9rem; color: #555;">GRID // 10×10</div>
+        </div>
+
+        <div class="game-layout">
+            <div class="board-wrapper" id="player-board-wrapper">
+                <div class="board-title">🛡 OWN SECTOR MATRIX</div>
+                <div id="player-grid" class="grid"></div>
+                <div class="radar-sweep" id="player-radar"></div>
+                <div id="assembly-line" class="board-wrapper" style="margin-top: 15px; width: 100%;">
+                    <div style="font-size: 0.85rem; color: #aaa; margin-bottom: 5px; letter-spacing:2px;">🔧 SELECT HULL TO DEPLOY</div>
+                    <div id="blueprint-rack" class="arsenal"></div>
+                    <button class="btn" onclick="rotateAxis()" style="max-width: 200px; padding: 10px; font-size: 0.9rem;">🔄 ROTATE AXIS</button>
+                    <button class="btn" id="btn-ready" onclick="commitDeployment()">✅ READY</button>
+                </div>
+            </div>
+
+            <div class="board-wrapper" id="enemy-board-wrapper" style="opacity: 0.2; pointer-events: none; transition: opacity 0.5s ease;">
+                <div class="board-title" style="color: var(--secondary);">🎯 ENEMY TARGET MATRIX</div>
+                <div id="enemy-grid" class="grid"></div>
+                <div class="radar-sweep" id="enemy-radar"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* ═══════════════════════════════════════
+               SHIPPING WAR — AAA ENHANCED ENGINE
+               ═══════════════════════════════════════ */
+        const GRID_DIM = 10;
+        const FLEET_BLUEPRINT = [5, 5, 3, 2];
+        const TURN_TIME_LIMIT = 30;
+
+        let state = {
+            mode: null, phase: 'menu', host: false, p2pReady: false, opponentReady: false,
+            playerData: new Array(GRID_DIM * GRID_DIM).fill(0), enemyData: new Array(GRID_DIM * GRID_DIM).fill(0),
+            playerShips: [], enemyShips: [], playerShipMap: {}, enemyShipMap: {},
+            placedCount: 0, horizontal: true, activeSize: 0, activeIndex: -1,
+            turnTimerRef: null, timeLeft: 30, myTurn: false,
+            peerObj: null, dataConnection: null,
+            statHits: 0, statMisses: 0,
+        };
+
+        // ---- BACKGROUND CANVAS ----
+        const bgCanvas = document.getElementById('bg-canvas');
+        const bgCtx = bgCanvas.getContext('2d');
+        let bgParticles = [], bgStars = [];
+
+        function resizeBgCanvas() { bgCanvas.width = window.innerWidth; bgCanvas.height = window.innerHeight; }
+        window.addEventListener('resize', resizeBgCanvas); resizeBgCanvas();
+
+        class Star {
+            constructor() {
+                this.x = Math.random() * bgCanvas.width; this.y = Math.random() * bgCanvas.height;
+                this.size = Math.random() * 1.8 + 0.3; this.twinkleSpeed = Math.random() * 0.02 + 0.005;
+                this.twinkleOffset = Math.random() * Math.PI * 2;
+                this.color = ['rgba(200,220,255,','rgba(180,200,255,','rgba(220,240,255,','rgba(255,200,220,'][Math.floor(Math.random()*4)];
+            }
+            update(time) { this.alpha = 0.4 + Math.sin(time * this.twinkleSpeed + this.twinkleOffset) * 0.4; }
+            draw() { bgCtx.fillStyle = this.color + (this.alpha||0.6) + ')'; bgCtx.beginPath(); bgCtx.arc(this.x, this.y, this.size, 0, Math.PI*2); bgCtx.fill(); }
+        }
+        class NebulaParticle {
+            constructor() {
+                this.x = Math.random() * bgCanvas.width; this.y = Math.random() * bgCanvas.height;
+                this.size = Math.random() * 80 + 30; this.vx = (Math.random()-0.5)*0.15; this.vy = (Math.random()-0.5)*0.12;
+                this.color = Math.random()>0.5 ? 'rgba(0,180,255,0.025)' : 'rgba(180,0,100,0.02)';
+            }
+            update() { this.x += this.vx; this.y += this.vy; if(this.x<-100)this.x=bgCanvas.width+100; if(this.x>bgCanvas.width+100)this.x=-100; if(this.y<-100)this.y=bgCanvas.height+100; if(this.y>bgCanvas.height+100)this.y=-100; }
+            draw() { const grad = bgCtx.createRadialGradient(this.x,this.y,0,this.x,this.y,this.size); grad.addColorStop(0,this.color); grad.addColorStop(1,'transparent'); bgCtx.fillStyle=grad; bgCtx.beginPath(); bgCtx.arc(this.x,this.y,this.size,0,Math.PI*2); bgCtx.fill(); }
+        }
+        for(let i=0;i<100;i++) bgStars.push(new Star());
+        for(let i=0;i<12;i++) bgParticles.push(new NebulaParticle());
+        function bgAnimationLoop(timestamp) {
+            bgCtx.clearRect(0,0,bgCanvas.width,bgCanvas.height); bgCtx.fillStyle='#020208'; bgCtx.fillRect(0,0,bgCanvas.width,bgCanvas.height);
+            const time = timestamp||0;
+            bgParticles.forEach(p=>{p.update(); p.draw();});
+            bgStars.forEach(s=>{s.update(time); s.draw();});
+            requestAnimationFrame(bgAnimationLoop);
+        }
+        requestAnimationFrame(bgAnimationLoop);
+
+        // ---- FX CANVAS ----
+        const fxCanvas = document.getElementById('fx-canvas');
+        const fxCtx = fxCanvas.getContext('2d');
+        let gameParticles = [];
+        function resizeFxCanvas() { fxCanvas.width = window.innerWidth; fxCanvas.height = window.innerHeight; }
+        window.addEventListener('resize', resizeFxCanvas); resizeFxCanvas();
+
+        class GameParticle {
+            constructor(x,y,type) {
+                this.x=x; this.y=y; this.type=type; this.life=1; this.maxLife=1;
+                const angle=Math.random()*Math.PI*2; const speed=this.getSpeed();
+                this.vx=Math.cos(angle)*speed; this.vy=Math.sin(angle)*speed;
+                this.size=this.getSize(); this.color=this.getColor();
+                this.gravity=type==='debris'||type==='smoke'?0.04:type==='confetti'?0.02:0;
+                this.friction=type==='smoke'?0.97:0.985; this.spin=(Math.random()-0.5)*0.3; this.angle=Math.random()*Math.PI*2;
+            }
+            getSpeed(){ return {explosion:Math.random()*6+3,spark:Math.random()*10+5,debris:Math.random()*4+2,splash:Math.random()*3+1.5,confetti:Math.random()*5+2,sparkle:Math.random()*4+2,smoke:Math.random()*1.5+0.8}[this.type]||3; }
+            getSize(){ return {explosion:Math.random()*4+2,spark:Math.random()*2+1,debris:Math.random()*6+3,splash:Math.random()*3+1.5,confetti:Math.random()*3+2,sparkle:Math.random()*3+1.5,smoke:Math.random()*8+4}[this.type]||2; }
+            getColor(){ return {explosion:['#ff5500','#ff8800','#ff3300','#ffaa00','#ff4400'][Math.floor(Math.random()*5)],spark:['#ffff88','#ffdd44','#ffffff','#ffcc00'][Math.floor(Math.random()*4)],debris:['#553322','#443322','#665544','#332211','#554433'][Math.floor(Math.random()*5)],splash:['#88ccff','#aaddff','#6699cc','#bbddff','#5588aa'][Math.floor(Math.random()*5)],confetti:['#ff0055','#00f0ff','#ffcc00','#00ff88','#ff6600','#ff00cc'][Math.floor(Math.random()*6)],sparkle:['#00ffaa','#88ffdd','#ffffff','#00f0ff'][Math.floor(Math.random()*4)],smoke:['#444444','#555555','#333333','#4a4a4a'][Math.floor(Math.random()*4)]}[this.type]||'#fff'; }
+            update(){ this.life-=0.008+(this.type==='spark'?0.03:this.type==='smoke'?0.006:0.012); this.vx*=this.friction; this.vy*=this.friction; this.vy+=this.gravity; this.x+=this.vx; this.y+=this.vy; this.angle+=this.spin; this.size*=0.995; if(this.type==='smoke')this.size+=0.08; }
+            draw(ctx){ const alpha=Math.max(0,this.life); ctx.save(); ctx.globalAlpha=alpha; ctx.translate(this.x,this.y); if(this.type==='spark'||this.type==='sparkle'){ctx.shadowBlur=8;ctx.shadowColor=this.color;} if(this.type==='smoke'){ctx.rotate(this.angle);ctx.fillStyle=this.color;ctx.beginPath();ctx.arc(0,0,this.size,0,Math.PI*2);ctx.fill();}else if(this.type==='debris'){ctx.fillStyle=this.color;ctx.fillRect(-this.size/2,-this.size/2,this.size,this.size*0.7);}else{ctx.fillStyle=this.color;ctx.beginPath();ctx.arc(0,0,this.size,0,Math.PI*2);ctx.fill();} ctx.restore(); }
+            get alive(){ return this.life>0; }
+        }
+        function spawnParticles(x,y,type,count=15){ for(let i=0;i<count;i++) gameParticles.push(new GameParticle(x,y,type)); if(gameParticles.length>300) gameParticles=gameParticles.slice(-250); }
+        function fxAnimationLoop(){ fxCtx.clearRect(0,0,fxCanvas.width,fxCanvas.height); gameParticles=gameParticles.filter(p=>p.alive); gameParticles.forEach(p=>{p.update();p.draw(fxCtx);}); requestAnimationFrame(fxAnimationLoop); }
+        requestAnimationFrame(fxAnimationLoop);
+
+        function triggerScreenFlash(){ const flash=document.createElement('div'); flash.className='screen-flash'; document.body.appendChild(flash); setTimeout(()=>flash.remove(),400); }
+        function swapScreen(id){ document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active')); document.getElementById(id).classList.add('active'); }
+        function triggerAlert(text){ const modal=document.getElementById('alert-modal'); modal.innerText=text; modal.classList.add('show'); setTimeout(()=>modal.classList.remove('show'),3000); }
+        function triggerScreenImpact(){ document.getElementById('screen-game').classList.add('shake'); triggerScreenFlash(); setTimeout(()=>document.getElementById('screen-game').classList.remove('shake'),500); }
+        function getCellScreenCenter(gridElement, idx){ const cell=gridElement.children[idx]; if(!cell)return{x:0,y:0}; const rect=cell.getBoundingClientRect(); return{x:rect.left+rect.width/2,y:rect.top+rect.height/2,width:rect.width,height:rect.height}; }
+        function rotateAxis(){ if(state.phase!=='deploying')return; state.horizontal=!state.horizontal; triggerAlert(state.horizontal?"⏩ HORIZONTAL AXIS ENGAGED":"⏫ VERTICAL AXIS ENGAGED"); }
+
+        function assembleDynamicMatrices(){
+            const pGrid=document.getElementById('player-grid'); const eGrid=document.getElementById('enemy-grid');
+            pGrid.innerHTML=''; eGrid.innerHTML='';
+            for(let i=0;i<GRID_DIM*GRID_DIM;i++){
+                let pCell=document.createElement('div'); pCell.className='cell'; pCell.dataset.idx=i;
+                pCell.addEventListener('mouseenter',()=>handleBlueprintHover(i));
+                pCell.addEventListener('mouseleave',clearBlueprintHover);
+                pCell.addEventListener('click',()=>handleBlueprintDrop(i));
+                pGrid.appendChild(pCell);
+                let eCell=document.createElement('div'); eCell.className='cell'; eCell.dataset.idx=i;
+                eCell.addEventListener('click',()=>fireStrikeQuantum(i));
+                eGrid.appendChild(eCell);
+            }
+            generateBlueprintRack(); updateRadarSweeps();
+        }
+        function updateRadarSweeps(){
+            document.getElementById('player-radar').classList.toggle('active', state.phase==='combat'||state.phase==='deploying');
+            document.getElementById('enemy-radar').classList.toggle('active', state.phase==='combat');
+        }
+
+        // ---- P2P ----
+        function initializeP2PNetwork(){
+            state.peerObj=new Peer();
+            state.peerObj.on('open',id=>document.getElementById('peer-id-display').innerText=id);
+            state.peerObj.on('connection',incoming=>{ if(state.dataConnection)return; state.dataConnection=incoming; state.host=true; bindConnectionRelays(); triggerAlert("🔗 COMM-LINK ESTABLISHED"); runGame('pvp'); });
+            state.peerObj.on('error',()=>triggerAlert("⚠ NETWORK ERROR"));
+        }
+        function copySignature(){ const id=document.getElementById('peer-id-display').innerText; if(id&&id!=='GENERATING...'){navigator.clipboard.writeText(id); triggerAlert("📋 SIGNATURE SECURED");} }
+        function connectToPeer(){ const id=document.getElementById('target-id-input').value.trim(); if(!id)return; state.dataConnection=state.peerObj.connect(id); state.host=false; bindConnectionRelays(); triggerAlert("📡 ATTEMPTING LINK..."); }
+        function bindConnectionRelays(){
+            state.dataConnection.on('open',()=>{ if(!state.host){triggerAlert("🔗 SYNC LINK READY"); runGame('pvp');} });
+            state.dataConnection.on('data',pkg=>processDataPackage(pkg));
+            state.dataConnection.on('error',()=>triggerAlert("⚠ CONNECTION LOST"));
+        }
+        function processDataPackage(pkg){
+            switch(pkg.action){
+                case 'READY': state.opponentReady=true; verifyPhaseTransition(); break;
+                case 'SYNC_TURN': document.getElementById('enemy-board-wrapper').style.opacity='1'; document.getElementById('enemy-board-wrapper').style.pointerEvents='auto'; state.myTurn=pkg.turn; updateRadarSweeps(); commenceCombatPhase(); break;
+                case 'FIRE_STRIKE': evaluateIncomingStrike(pkg.targetIdx); break;
+                case 'STRIKE_FEEDBACK': processTargetFeedback(pkg.targetIdx,pkg.outcome,pkg.sunk,pkg.sunkCells); break;
+                case 'TIMEOUT_SKIP': state.myTurn=true; refreshTurnInterfaceDisplay(); startCombatTimer(); triggerAlert("⏰ OPPONENT TIMEOUT // YOUR TURN"); break;
+            }
+        }
+        initializeP2PNetwork();
+
+        // ---- DEPLOYMENT ----
+        function generateBlueprintRack(){
+            const rack=document.getElementById('blueprint-rack'); rack.innerHTML='';
+            FLEET_BLUEPRINT.forEach((size,index)=>{
+                let bp=document.createElement('div'); bp.className='blueprint'; bp.id=`bp-unit-${index}`;
+                for(let i=0;i<size;i++){ let block=document.createElement('div'); block.className='b-block'; bp.appendChild(block); }
+                bp.addEventListener('click',()=>selectBlueprint(size,index)); rack.appendChild(bp);
+            });
+            if(FLEET_BLUEPRINT.length>0) selectBlueprint(FLEET_BLUEPRINT[0],0);
+        }
+        function selectBlueprint(size,index){
+            if(document.getElementById(`bp-unit-${index}`).style.display==='none') return;
+            document.querySelectorAll('.blueprint').forEach(b=>b.classList.remove('selected'));
+            document.getElementById(`bp-unit-${index}`).classList.add('selected');
+            state.activeSize=size; state.activeIndex=index;
+        }
+        function calculatePlacementCoords(origin,size,isHoriz,dataArray){
+            let cells=[]; let r=Math.floor(origin/GRID_DIM); let c=origin%GRID_DIM;
+            for(let i=0;i<size;i++){
+                if(isHoriz){ if(c+i>=GRID_DIM) return null; cells.push(origin+i); }
+                else { if(r+i>=GRID_DIM) return null; cells.push(origin+(i*GRID_DIM)); }
+            }
+            for(let cell of cells) if(dataArray[cell]!==0) return null;
+            return cells;
+        }
+        function handleBlueprintHover(idx){
+            if(state.phase!=='deploying'||state.activeIndex===-1) return;
+            clearBlueprintHover();
+            let targetCells=calculatePlacementCoords(idx,state.activeSize,state.horizontal,state.playerData);
+            if(!targetCells) return;
+            const domCells=document.getElementById('player-grid').children;
+            targetCells.forEach(c=>domCells[c].classList.add('valid-hover'));
+        }
+        function clearBlueprintHover(){ const domCells=document.getElementById('player-grid').children; for(let i=0;i<GRID_DIM*GRID_DIM;i++) domCells[i].classList.remove('valid-hover'); }
+        function handleBlueprintDrop(idx){
+            if(state.phase!=='deploying'||state.activeIndex===-1) return;
+            let targetCells=calculatePlacementCoords(idx,state.activeSize,state.horizontal,state.playerData);
+            if(!targetCells) return;
+            state.playerShips.push({id:state.activeIndex,size:state.activeSize,hits:0,cells:targetCells});
+            const domCells=document.getElementById('player-grid').children;
+            const gridEl=document.getElementById('player-grid');
+            targetCells.forEach((c,i)=>{
+                state.playerData[c]=1; state.playerShipMap[c]=state.activeIndex;
+                domCells[c].classList.add('ship','ship-texture','ship-placed');
+                const pos=getCellScreenCenter(gridEl,c);
+                setTimeout(()=>spawnParticles(pos.x,pos.y,'sparkle',6),i*40);
+            });
+            document.getElementById(`bp-unit-${state.activeIndex}`).style.display='none';
+            state.placedCount++; state.activeIndex=-1;
+            if(state.placedCount>=FLEET_BLUEPRINT.length){
+                document.getElementById('btn-ready').style.display='block';
+            } else {
+                for(let i=0;i<FLEET_BLUEPRINT.length;i++){
+                    if(document.getElementById(`bp-unit-${i}`).style.display!=='none'){ selectBlueprint(FLEET_BLUEPRINT[i],i); break; }
+                }
+            }
+        }
+        function autoDeployRemainingShips(){
+            FLEET_BLUEPRINT.forEach((size,index)=>{
+                if(state.playerShips.some(s=>s.id===index)) return;
+                let integrated=false; let attempts=0;
+                while(!integrated&&attempts<500){
+                    attempts++; let testIdx=Math.floor(Math.random()*100); let testAxis=Math.random()>0.5;
+                    let cells=calculatePlacementCoords(testIdx,size,testAxis,state.playerData);
+                    if(cells){
+                        state.playerShips.push({id:index,size:size,hits:0,cells:cells});
+                        const domCells=document.getElementById('player-grid').children;
+                        cells.forEach(c=>{ state.playerData[c]=1; state.playerShipMap[c]=index; domCells[c].classList.add('ship','ship-texture','ship-placed'); });
+                        integrated=true;
+                    }
+                }
+            });
+            state.placedCount=FLEET_BLUEPRINT.length;
+        }
+
+        // ---- GAME FLOW ----
+        function runGame(mode){
+            clearInterval(state.turnTimerRef);
+            state = {...state, mode:mode, phase:'deploying', p2pReady:false, opponentReady:(mode==='bot'), placedCount:0,
+                playerData:new Array(100).fill(0), enemyData:new Array(100).fill(0),
+                playerShips:[], enemyShips:[], playerShipMap:{}, enemyShipMap:{},
+                statHits:0, statMisses:0, myTurn:false, activeIndex:-1, activeSize:0, horizontal:true };
+            document.getElementById('btn-ready').style.display='none';
+            document.getElementById('hud-status').innerText="🔧 DEPLOY FLEET";
+            document.getElementById('hud-timer').classList.remove('urgent');
+            assembleDynamicMatrices(); swapScreen('screen-game');
+            document.getElementById('enemy-board-wrapper').style.opacity='0.2';
+            document.getElementById('enemy-board-wrapper').style.pointerEvents='none';
+            document.getElementById('assembly-line').style.display='flex';
+            startDeploymentTimer();
+        }
+        function startDeploymentTimer(){
+            clearInterval(state.turnTimerRef); state.timeLeft=30;
+            document.getElementById('hud-timer').classList.remove('urgent');
+            document.getElementById('hud-timer').innerText=state.timeLeft;
+            state.turnTimerRef=setInterval(()=>{
+                state.timeLeft--; document.getElementById('hud-timer').innerText=state.timeLeft;
+                if(state.timeLeft<=5) document.getElementById('hud-timer').classList.add('urgent');
+                if(state.timeLeft<=0){ clearInterval(state.turnTimerRef); triggerAlert("⏰ DEPLOYMENT TIMEOUT // AUTO-COMPLETING"); autoDeployRemainingShips(); commitDeployment(); }
+            },1000);
+        }
+        function commitDeployment(){
+            clearInterval(state.turnTimerRef); state.p2pReady=true;
+            document.getElementById('assembly-line').style.display='none';
+            document.getElementById('hud-status').innerText="⏳ WAITING FOR OPPONENT...";
+            document.getElementById('hud-timer').innerText='--'; document.getElementById('hud-timer').classList.remove('urgent');
+            if(state.mode==='pvp') state.dataConnection.send({action:'READY'}); else generateBotTargetLayouts();
+            verifyPhaseTransition();
+        }
+        function generateBotTargetLayouts(){
+            FLEET_BLUEPRINT.forEach((size,index)=>{
+                let integrated=false;
+                while(!integrated){
+                    let testIdx=Math.floor(Math.random()*100); let testAxis=Math.random()>0.5;
+                    let cells=calculatePlacementCoords(testIdx,size,testAxis,state.enemyData);
+                    if(cells){ cells.forEach(c=>{state.enemyData[c]=1; state.enemyShipMap[c]=index;}); state.enemyShips.push({id:index,size:size,hits:0,cells:cells}); integrated=true; }
+                }
+            });
+        }
+        function verifyPhaseTransition(){
+            if(state.p2pReady&&state.opponentReady){
+                document.getElementById('enemy-board-wrapper').style.opacity='1'; document.getElementById('enemy-board-wrapper').style.pointerEvents='auto';
+                if(state.mode==='bot'){ state.myTurn=true; updateRadarSweeps(); commenceCombatPhase(); }
+                else if(state.host){ state.myTurn=Math.random()>0.5; state.dataConnection.send({action:'SYNC_TURN',turn:!state.myTurn}); updateRadarSweeps(); commenceCombatPhase(); }
+            }
+        }
+
+        // ---- COMBAT ----
+        function commenceCombatPhase(){ state.phase='combat'; updateRadarSweeps(); refreshTurnInterfaceDisplay(); if(state.myTurn) startCombatTimer(); else if(state.mode==='bot') setTimeout(executeBotTurnLogic,1000); }
+        function startCombatTimer(){
+            clearInterval(state.turnTimerRef); state.timeLeft=TURN_TIME_LIMIT;
+            document.getElementById('hud-timer').classList.remove('urgent'); document.getElementById('hud-timer').innerText=state.timeLeft;
+            state.turnTimerRef=setInterval(()=>{
+                state.timeLeft--; document.getElementById('hud-timer').innerText=state.timeLeft;
+                if(state.timeLeft<=5) document.getElementById('hud-timer').classList.add('urgent');
+                if(state.timeLeft<=0){ clearInterval(state.turnTimerRef); if(state.myTurn){ triggerAlert("⏰ TIMEOUT // TURN LOST"); state.myTurn=false; refreshTurnInterfaceDisplay(); if(state.mode==='pvp') state.dataConnection.send({action:'TIMEOUT_SKIP'}); else setTimeout(executeBotTurnLogic,800); } }
+            },1000);
+        }
+        function refreshTurnInterfaceDisplay(){
+            const HUD=document.getElementById('hud-status'); const enemyGrid=document.getElementById('enemy-grid'); const playerGrid=document.getElementById('player-grid');
+            if(state.myTurn){
+                HUD.innerText="🎯 YOUR TURN // FIRE ON TARGET"; HUD.style.color="var(--primary)";
+                enemyGrid.style.pointerEvents='auto'; enemyGrid.classList.remove('enemy-turn-glow'); playerGrid.classList.add('enemy-turn-glow');
+                startCombatTimer();
+            } else {
+                HUD.innerText="🛡 ENEMY TURN // EVASIVE ACTION"; HUD.style.color="var(--secondary)";
+                enemyGrid.style.pointerEvents='none'; enemyGrid.classList.add('enemy-turn-glow'); playerGrid.classList.remove('enemy-turn-glow');
+                clearInterval(state.turnTimerRef); document.getElementById('hud-timer').innerText='--'; document.getElementById('hud-timer').classList.remove('urgent');
+            }
+            updateRadarSweeps();
+        }
+        function fireStrikeQuantum(idx){
+            if(state.phase!=='combat'||!state.myTurn) return;
+            const domTarget=document.getElementById('enemy-grid').children[idx];
+            if(domTarget.classList.contains('hit')||domTarget.classList.contains('miss')) return;
+            clearInterval(state.turnTimerRef);
+            const enemyGridEl=document.getElementById('enemy-grid');
+            const pos=getCellScreenCenter(enemyGridEl,idx);
+            spawnParticles(pos.x,pos.y,'splash',8);
+            if(state.mode==='bot'){
+                let cellHit=state.enemyData[idx]===1; let shipId=state.enemyShipMap[idx]; let isSunk=false; let sunkCells=[];
+                if(cellHit){ let ship=state.enemyShips.find(s=>s.id===shipId); ship.hits++; if(ship.hits===ship.size){isSunk=true; sunkCells=ship.cells;} state.statHits++; } else state.statMisses++;
+                processTargetFeedback(idx,cellHit?'hit':'miss',isSunk,sunkCells);
+                if(scanWinStates()) return;
+                if(cellHit) startCombatTimer(); else { state.myTurn=false; refreshTurnInterfaceDisplay(); setTimeout(executeBotTurnLogic,1000); }
+            } else {
+                state.dataConnection.send({action:'FIRE_STRIKE',targetIdx:idx}); state.myTurn=false; refreshTurnInterfaceDisplay();
+            }
+        }
+        function processTargetFeedback(idx,outcome,sunk,sunkCells){
+            const domTarget=document.getElementById('enemy-grid').children[idx];
+            domTarget.classList.add(outcome); state.enemyData[idx]=(outcome==='hit')?3:2;
+            const enemyGridEl=document.getElementById('enemy-grid');
+            const pos=getCellScreenCenter(enemyGridEl,idx);
+            if(outcome==='hit'){
+                state.statHits++; triggerScreenImpact(); spawnParticles(pos.x,pos.y,'explosion',25); spawnParticles(pos.x,pos.y,'spark',15);
+                if(sunk){
+                    triggerAlert("💥 TARGET DESTROYED!");
+                    sunkCells.forEach((c,i)=>{
+                        const sunkPos=getCellScreenCenter(enemyGridEl,c);
+                        setTimeout(()=>{
+                            spawnParticles(sunkPos.x,sunkPos.y,'debris',20);
+                            spawnParticles(sunkPos.x,sunkPos.y,'smoke',10);
+                            document.getElementById('enemy-grid').children[c].classList.add('sunk','ship-texture');
+                        }, i*80);
+                    });
+                }
+                state.myTurn=true;
+            } else { state.statMisses++; spawnParticles(pos.x,pos.y,'splash',10); state.myTurn=false; }
+            refreshTurnInterfaceDisplay(); scanWinStates();
+        }
+        function evaluateIncomingStrike(idx){
+            let cellHit=state.playerData[idx]===1; state.playerData[idx]=cellHit?3:2;
+            const targetDom=document.getElementById('player-grid').children[idx]; targetDom.classList.add(cellHit?'hit':'miss');
+            const playerGridEl=document.getElementById('player-grid'); const pos=getCellScreenCenter(playerGridEl,idx);
+            let isSunk=false; let sunkCells=[];
+            if(cellHit){
+                triggerScreenImpact(); spawnParticles(pos.x,pos.y,'explosion',25); spawnParticles(pos.x,pos.y,'spark',15);
+                let shipId=state.playerShipMap[idx]; let ship=state.playerShips.find(s=>s.id===shipId); ship.hits++;
+                if(ship.hits===ship.size){
+                    isSunk=true; sunkCells=ship.cells;
+                    sunkCells.forEach((c,i)=>{
+                        const sunkPos=getCellScreenCenter(playerGridEl,c);
+                        setTimeout(()=>{
+                            spawnParticles(sunkPos.x,sunkPos.y,'debris',20);
+                            spawnParticles(sunkPos.x,sunkPos.y,'smoke',10);
+                            document.getElementById('player-grid').children[c].classList.add('sunk');
+                        }, i*80);
+                    });
+                }
+            } else { spawnParticles(pos.x,pos.y,'splash',10); }
+            if(state.mode==='pvp'){
+                state.dataConnection.send({action:'STRIKE_FEEDBACK',targetIdx:idx,outcome:cellHit?'hit':'miss',sunk:isSunk,sunkCells:sunkCells});
+                if(!cellHit){ state.myTurn=true; refreshTurnInterfaceDisplay(); }
+            }
+            scanWinStates();
+        }
+        function executeBotTurnLogic(){
+            if(state.phase!=='combat'||state.myTurn) return;
+            let target=null; while(target===null){ let rand=Math.floor(Math.random()*100); if(state.playerData[rand]<2) target=rand; }
+            evaluateIncomingStrike(target);
+            if(scanWinStates()) return;
+            if(state.playerData[target]===3) setTimeout(executeBotTurnLogic,1200);
+            else { state.myTurn=true; refreshTurnInterfaceDisplay(); }
+        }
+
+        // ---- ENDGAME ----
+        function scanWinStates(){
+            let threshold=FLEET_BLUEPRINT.reduce((a,b)=>a+b,0); let playerStrikes=0, enemyStrikes=0;
+            for(let i=0;i<100;i++){ if(state.enemyData[i]===3) playerStrikes++; if(state.playerData[i]===3) enemyStrikes++; }
+            if(playerStrikes>=threshold){ terminateMatch("🏆 VICTORY // TARGETS ERADICATED",true); return true; }
+            else if(enemyStrikes>=threshold){ terminateMatch("💀 DEFEAT // FLEET ELIMINATED",false); return true; }
+            return false;
+        }
+        function terminateMatch(summary,isWin){
+            state.phase='over'; clearInterval(state.turnTimerRef);
+            document.getElementById('hud-status').innerText=summary; document.getElementById('hud-timer').innerText='--';
+            document.getElementById('hud-timer').classList.remove('urgent');
+            document.getElementById('player-radar').classList.remove('active'); document.getElementById('enemy-radar').classList.remove('active');
+            const total=state.statHits+state.statMisses; const acc=total>0?Math.round((state.statHits/total)*100):0;
+            const titleElement=document.getElementById('vic-title'); const cardElement=document.getElementById('report-card-capture'); const shareBtn=document.getElementById('share-btn');
+            if(isWin){
+                titleElement.innerText="🏆 VICTORY"; titleElement.style.color="gold"; titleElement.style.textShadow="0 0 30px gold";
+                cardElement.style.border="3px solid gold"; cardElement.style.boxShadow="0 0 70px rgba(255,215,0,0.5), inset 0 0 35px rgba(255,215,0,0.1)";
+                shareBtn.style.borderColor="gold"; shareBtn.style.color="gold";
+                for(let i=0;i<5;i++) setTimeout(()=>spawnParticles(window.innerWidth*(0.2+Math.random()*0.6),window.innerHeight*0.3,'confetti',40),i*400);
+            } else {
+                titleElement.innerText="💀 DEFEAT"; titleElement.style.color="var(--secondary)"; titleElement.style.textShadow="0 0 30px var(--secondary-glow)";
+                cardElement.style.border="3px solid var(--secondary)"; cardElement.style.boxShadow="0 0 70px rgba(255,0,85,0.5), inset 0 0 35px rgba(255,0,85,0.1)";
+                shareBtn.style.borderColor="var(--secondary)"; shareBtn.style.color="var(--secondary)";
+            }
+            animateStatCount('stat-hits',state.statHits); animateStatCount('stat-misses',state.statMisses);
+            document.getElementById('stat-acc').innerText=acc+"%";
+            swapScreen('screen-victory'); setTimeout(()=>document.getElementById('victory-controls').style.display='flex',2500);
+        }
+        function animateStatCount(elementId,target){
+            const el=document.getElementById(elementId); let current=0; const duration=1500; const stepTime=Math.max(20,Math.floor(duration/target));
+            const timer=setInterval(()=>{ current++; el.innerText=current; if(current>=target){clearInterval(timer); el.innerText=target;} },stepTime);
+        }
+        function downloadReportCard(){
+            const captureArea=document.getElementById('report-card-capture');
+            html2canvas(captureArea,{backgroundColor:'#111'}).then(canvas=>{
+                let link=document.createElement('a'); link.download='Shipping_War_Report.png'; link.href=canvas.toDataURL("image/png"); link.click();
+                triggerAlert("📸 REPORT CAPTURED");
+            });
+        }
+    </script>
+</body>
+</html>
